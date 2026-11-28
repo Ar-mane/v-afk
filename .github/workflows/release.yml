@@ -1,4 +1,4 @@
-name: Build and Deploy EXE
+name: Release
 
 on:
   push:
@@ -11,8 +11,6 @@ permissions:
   contents: write
 
 env:
-  BUILD_DIR: build
-  BUILD_CONFIG: Release
   EXE_NAME: V-AFK.exe
   ARTIFACT_NAME: V-AFK-windows-exe
 
@@ -28,23 +26,50 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
         with:
-          submodules: recursive
+          node-version: 22
+          cache: pnpm
 
-      - name: Configure project
-        run: >
-          cmake -S . -B $env:BUILD_DIR -A x64
+      - name: Check tag matches app version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          $version = (Select-String -Path src-tauri/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ("v$version" -ne "${{ github.ref_name }}")
+          {
+            throw "Tag ${{ github.ref_name }} does not match version $version in src-tauri/Cargo.toml."
+          }
 
-      - name: Build project
-        run: >
-          cmake --build $env:BUILD_DIR --config $env:BUILD_CONFIG
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      # Restores the cache the CI workflow saves on master (tags can't share caches).
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: windows
+          save-if: false
+
+      - name: Install Tauri CLI
+        run: pnpm install --frozen-lockfile
+
+      - name: Build executable
+        run: pnpm build
 
       - name: Set build paths
         id: paths
         run: |
-          $exePath = "$env:BUILD_DIR/$env:BUILD_CONFIG/$env:EXE_NAME"
+          # Keep the release asset name used by earlier releases.
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item "src-tauri/target/release/v-afk.exe" "dist/$env:EXE_NAME"
 
-          "exe_path=$exePath" >> $env:GITHUB_OUTPUT
+          "exe_path=dist/$env:EXE_NAME" >> $env:GITHUB_OUTPUT
 
       - name: Upload executable artifact
         uses: actions/upload-artifact@v4
@@ -129,7 +154,9 @@ jobs:
             -Value ($content -join "`n") `
             -Encoding utf8
 
+      # Manual runs only build the exe (downloadable from the run); releases come from tags.
       - name: Create GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}

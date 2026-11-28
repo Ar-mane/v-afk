@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>V-AFK</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="core.js" defer></script>
+    <script src="main.js" defer></script>
+    <script src="scenarios.js" defer></script>
+  </head>
+  <body data-state="idle">
+    <div class="glow" aria-hidden="true"></div>
+
+    <header class="titlebar" data-tauri-drag-region>
+      <div class="brand">
+        <span class="logo"><svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 5 12L17 12h4" /></svg></span>
+        <span class="name">V-AFK</span>
+      </div>
+      <div class="win">
+        <button id="open-scenarios" class="tool" aria-label="Scenarios" title="Scenarios">
+          <svg viewBox="0 0 12 12"><path d="M2 3h8M2 6h8M2 9h5" /></svg>
+        </button>
+        <button id="min" aria-label="Minimize"><svg viewBox="0 0 12 12"><path d="M2.5 6h7" /></svg></button>
+        <button id="close" class="close" aria-label="Close"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" /></svg></button>
+      </div>
+    </header>
+
+    <main>
+      <div class="dial">
+        <svg class="ring" viewBox="0 0 220 220" aria-hidden="true">
+          <defs>
+            <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" class="s1" />
+              <stop offset="1" class="s2" />
+            </linearGradient>
+          </defs>
+          <circle class="track" cx="110" cy="110" r="100" />
+          <circle class="progress" id="ring" cx="110" cy="110" r="100" transform="rotate(-90 110 110)" />
+        </svg>
+        <div class="center">
+          <span class="status"><i></i><span id="status">Paused</span></span>
+          <span class="timer" id="timer">00:00:00</span>
+          <span class="activity" id="activity">Ready when you are</span>
+        </div>
+      </div>
+
+      <canvas class="pulse" id="pulse" aria-hidden="true"></canvas>
+
+      <div class="meta">
+        <span><b id="moves">0</b> moves</span>
+        <i></i>
+        <span id="next">Idle</span>
+      </div>
+
+      <button class="cta" id="cta-btn"><span id="cta">Start</span></button>
+    </main>
+
+    <section class="sheet" id="sheet" inert>
+      <header class="sheet-head">
+        <button class="back" id="back" aria-label="Back">
+          <svg viewBox="0 0 12 12"><path d="M7.5 2.5L4 6l3.5 3.5" /></svg>
+        </button>
+        <div class="sheet-title">
+          <h2>Scenarios</h2>
+          <span id="sc-count">0 on</span>
+        </div>
+        <button class="new" id="add">+ New</button>
+      </header>
+
+      <p class="legend">
+        <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move <i></i> <kbd>␣</kbd> jump <i></i> <kbd>.</kbd> wait
+        <span>each letter = ½ second</span>
+      </p>
+      <p class="lock" id="lock">Stop V-AFK to edit patterns. Switches still work.</p>
+
+      <ul class="list" id="list"></ul>
+      <p class="empty" id="empty">No scenarios yet. Add one and V-AFK picks a random one each round.</p>
+    </section>
+  </body>
+</html>

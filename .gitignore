@@ -1,4 +1,8 @@
-build
-build_ci_test
-target
-NUL
+node_modules/
+src-tauri/target/
+src-tauri/gen/
+
+# Local files that never get committed
+.local/
+build/
+external/

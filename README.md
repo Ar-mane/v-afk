@@ -4,8 +4,8 @@
   <img src="screenshots/banner.png" alt="V-AFK Banner" width="100%" />
 </p>
 
-V-AFK is a Windows desktop utility with a Valorant-style interface that simulates light, human-like input activity to reduce AFK disconnects.
- 
+V-AFK is a small Windows app that keeps your game session from going AFK: it plays short movement patterns (W, A, S, D and jump) that you write yourself.
+
 Get V-AFK in one click:
 
 <p align="center">
@@ -24,54 +24,79 @@ Get V-AFK in one click:
 
 > Tip: Verify SHA256 from release notes before running the executable.
 
-
-## DEMO
+## Screenshots
 
 <p align="center">
-  <img src="screenshots/rec3.gif" alt="V-AFK Demo" width="100%" />
+  <img src="screenshots/idle.png" alt="V-AFK paused" width="320" />
+  &nbsp;&nbsp;
+  <img src="screenshots/active.png" alt="V-AFK running" width="320" />
 </p>
 
-## What This Repo Contains
+## How it works
 
-- A Windows app with a clean Valorant-style interface.
-- Smart anti-AFK behavior with natural activity patterns.
-- Ready-to-download releases with verification details.
+Press **Start**, switch to your game, and V-AFK plays one of your enabled scenarios, rests 5 seconds, then plays another one at random. The window stays on top while it runs.
 
-## Quick Start
+Scenarios are strings typed in the **Scenarios** panel (the list icon in the title bar). Each character lasts half a second:
 
-Requirements:
+| Character | Action |
+| --- | --- |
+| `W` `A` `S` `D` | Hold that key. Repeats merge into one longer hold: `AAAA` holds A for 2 s. |
+| space (shown as `␣`) | Jump. Every space is its own jump. |
+| `.` | Do nothing. |
 
-- Windows
-- Visual Studio Build Tools (or Visual Studio with C++ workload)
-- CMake
-- make available in your shell
+Example: `AAAAWW␣␣DDDD..S` moves left, forward, jumps twice, moves right, waits, then steps back.
 
-Build and run:
+Scenarios are saved in `%APPDATA%\com.armane.vafk\scenarios.json`.
+
+## Requirements
+
+- Windows 10 or 11.
+- The [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/), already installed on Windows 11 and on almost every Windows 10 machine.
+
+## Development
+
+The app is [Tauri 2](https://tauri.app): a Rust backend and a plain HTML/CSS/JS UI (no framework, no bundler).
+
+```
+ui/                 index.html, style.css, core.js (backend bridge), main.js, scenarios.js
+src-tauri/src/      main.rs (window + commands), bot.rs (input engine), scenarios.rs (inventory)
+.github/workflows/  ci.yml (every push and PR), release.yml (tags)
+```
+
+You need [Rust](https://rustup.rs), Node 22 and pnpm.
 
 ```bash
-make configure
-make build
-make run
+pnpm install       # once, installs the Tauri CLI
+pnpm dev           # run with live reload of ui/ (devtools: Ctrl+Shift+I)
+pnpm build         # release exe -> src-tauri/target/release/v-afk.exe
+pnpm bundle        # NSIS installer (also installs WebView2 when missing)
 ```
+
+Opening `ui/index.html` through any static server runs a fake backend, so the UI can be worked on in a normal browser (`?demo` starts it running).
+
+Checks run by CI, from `src-tauri/`:
+
+```bash
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
+The previous C++/ImGui version is kept under the `v1-imgui` tag.
 
 ## Releases
 
-For each GitHub Release, this project is set up to provide:
+1. Bump `version` in `src-tauri/Cargo.toml` (it is the only place the version lives).
+2. Merge to `master`, then push a matching tag, for example `git tag v2.0.0 && git push origin v2.0.0`.
 
-- Windows executable artifact.
-- SHA256 checksum for integrity verification.
-- VirusTotal links in release notes when available.
+The release workflow fails if the tag and the version differ. Each release contains:
 
-Recommended download flow:
+- The Windows executable.
+- Its SHA256 checksum.
+- VirusTotal links in the release notes when available.
 
-1. Download V-AFK.exe from the latest Release.
-2. Compare the file SHA256 with the checksum listed in release notes.
-3. Review VirusTotal links from the same release notes.
-4. Run only if verification results are acceptable to you.
-
-Note: Windows SmartScreen warnings can appear for unsigned binaries.
+Windows SmartScreen can warn about the executable because it is not code-signed yet.
 
 ## Contributing
 
-Contributions are welcome: bug fixes, UX polish, architecture cleanup, and CI improvements.
-
+Contributions are welcome: bug fixes, UX polish, and CI improvements.
