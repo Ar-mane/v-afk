@@ -78,21 +78,14 @@ button {
 }
 .logo {
   display: grid;
-  place-items: center;
   width: 24px;
   height: 24px;
-  border-radius: 7px;
-  background: linear-gradient(135deg, var(--a1), var(--a2));
-  transition: background 0.6s;
 }
 .logo svg {
-  width: 15px;
-  height: 15px;
+  width: 24px;
+  height: 24px;
   fill: none;
-  stroke: #0a0b0f;
-  stroke-width: 2.4;
   stroke-linecap: round;
-  stroke-linejoin: round;
 }
 .name {
   font: 600 13px/1 var(--display);

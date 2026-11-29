@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- V beat: a heartbeat whose dip draws the V, folded like a ribbon, then zz. -->
+  <g transform="translate(50 50) scale(0.92) translate(-48.5 -53)" fill="none" stroke-linecap="round">
+    <path d="M8 40H22" stroke="#cc2a3b" stroke-width="13" />
+    <path d="M22 40L40 84" stroke="#a81e2e" stroke-width="13" />
+    <path d="M40 84L62 26" stroke="#ff6b77" stroke-width="13" />
+    <path d="M84 40L68 58" stroke="#a81e2e" stroke-width="7" />
+    <path d="M68 58H85" stroke="#ef4253" stroke-width="7" />
+    <path d="M68 40H84" stroke="#ff6b77" stroke-width="7" />
+    <path d="M92 18L83 28" stroke="#a81e2e" stroke-width="5" />
+    <path d="M83 28H93" stroke="#ef4253" stroke-width="5" />
+    <path d="M83 18H92" stroke="#ff6b77" stroke-width="5" />
+  </g>
+</svg>
