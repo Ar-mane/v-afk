@@ -3,6 +3,7 @@ name = "v-afk"
 version = "2.0.0"
 description = "Keeps your game session from going AFK"
 authors = ["Ar-mane"]
+license = "MIT"
 edition = "2021"
 
 [build-dependencies]

@@ -8,27 +8,25 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Ar-mane/v-afk/releases/latest/download/v-afk.exe">
-    <img src="https://img.shields.io/badge/Download-v--afk.exe-ff4655?style=for-the-badge&logo=windows&logoColor=white" alt="Download v-afk.exe" />
+  <a href="https://github.com/Ar-mane/v-afk/releases/latest/download/V-AFK-setup.exe">
+    <img src="https://img.shields.io/badge/Download-installer-ff4655?style=for-the-badge&logo=windows&logoColor=white" alt="Download the V-AFK installer" />
   </a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Ar-mane/v-afk/releases/latest">Release notes</a>
+  <a href="#install">winget</a>
   •
-  <a href="https://github.com/Ar-mane/v-afk/releases">All releases</a>
+  <a href="https://github.com/Ar-mane/v-afk/releases/latest/download/V-AFK.exe">Portable exe</a>
   •
-  <a href="#build-from-source">Build from source</a>
+  <a href="https://github.com/Ar-mane/v-afk/releases/latest">What's new</a>
 </p>
 
 ## Features
 
 - **Your own scenarios.** Write movement patterns as plain text, switch them on and off, and V-AFK picks one at random each round.
 - **Looks human.** Real key holds, rests between rounds, and no back-to-back repeats.
-- **Tiny and portable.** One ~2 MB exe, no installer, nothing running in the background once closed.
-- **Safe by design.** No network access, no game memory reading: it only presses keys, like you would. Text fields lock while it runs so it can't type into them.
-
-## Screenshots
+- **Tiny.** About 2 MB, installs in seconds without admin rights. Nothing keeps running once you close it.
+- **Safe.** No internet access and no game memory reading: it only presses keys, like you would.
 
 <p align="center">
   <img src="screenshots/idle.png" alt="V-AFK paused" width="260" />
@@ -38,77 +36,44 @@
   <img src="screenshots/scenarios.png" alt="Scenario inventory" width="260" />
 </p>
 
-## How it works
+## Install
 
-Press **Start**, switch to your game, and V-AFK plays one of your enabled scenarios, rests 5 seconds, then plays another one. The window stays on top while it runs.
-
-Scenarios are strings typed in the **Scenarios** panel (the list icon in the title bar). Each character lasts half a second:
-
-| Character | Action |
-| --- | --- |
-| `W` `A` `S` `D` | Hold that key. Repeats merge into one longer hold: `AAAA` holds A for 2 s. |
-| space (shown as `␣`) | Jump. Every space is its own jump. |
-| `.` | Do nothing. |
-
-Example: `AAAAWW␣␣DDDD..S` moves left, forward, jumps twice, moves right, waits, then steps back.
-
-Scenarios are saved in `%APPDATA%\com.armane.vafk\scenarios.json`.
-
-## Requirements
-
-- Windows 10 or 11.
-- The [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/), already installed on Windows 11 and on almost every Windows 10 machine.
-
-## Verify your download
-
-Each release lists the exe's SHA256 checksum and, when available, VirusTotal links. To check the checksum in PowerShell:
+Open a terminal and run:
 
 ```powershell
-Get-FileHash .\V-AFK.exe -Algorithm SHA256
+winget install Armane.VAFK
 ```
 
-Windows SmartScreen may warn about the exe because it isn't code-signed yet.
+Or download the [installer](https://github.com/Ar-mane/v-afk/releases/latest/download/V-AFK-setup.exe) and open it. Either way you get a desktop shortcut and a Start menu entry, and you can uninstall it from **Settings → Apps**.
 
-## Build from source
+Don't want to install anything? Download the [portable exe](https://github.com/Ar-mane/v-afk/releases/latest/download/V-AFK.exe) and run it from anywhere.
 
-The app is [Tauri 2](https://tauri.app): a Rust backend and a plain HTML/CSS/JS UI (no framework, no bundler).
+V-AFK runs on Windows 10 and 11.
 
-```
-ui/                 index.html, style.css, core.js (backend bridge), main.js, scenarios.js
-src-tauri/src/      main.rs (window + commands), bot.rs (input engine), scenarios.rs (inventory)
-.github/workflows/  ci.yml (every push and PR), release.yml (tags)
-```
+## How to use it
 
-You need [Rust](https://rustup.rs), Node 22 and pnpm.
+1. Press **Start**.
+2. Switch to your game.
+3. V-AFK plays one of your scenarios, rests 5 seconds, then plays another one, until you press **Stop**.
 
-```bash
-pnpm install       # once, installs the Tauri CLI
-pnpm dev           # run with live reload of ui/ (devtools: Ctrl+Shift+I)
-pnpm build         # release exe -> src-tauri/target/release/v-afk.exe
-pnpm bundle        # NSIS installer (also installs WebView2 when missing)
-```
+To write your own scenarios, open the **Scenarios** panel (the list icon at the top). Each character lasts half a second:
 
-Opening `ui/index.html` through any static server runs a fake backend, so the UI can be worked on in a normal browser (`?demo` starts it running).
+| Type | To |
+| --- | --- |
+| `W` `A` `S` `D` | Hold that key. `AAAA` holds A for 2 seconds. |
+| space | Jump. |
+| `.` | Wait. |
 
-Checks run by CI, from `src-tauri/`:
+For example, `AAAAWW  DDDD..S` moves left, forward, jumps twice, moves right, waits, then steps back.
 
-```bash
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
-```
+## Windows says the app is unsafe
 
-The previous C++/ImGui version is kept under the `v1-imgui` tag.
+That's expected: V-AFK isn't code-signed yet, so SmartScreen doesn't recognize it. Click **More info**, then **Run anyway**. Each release lists VirusTotal scan results if you want to double-check.
 
-## Releases
+## Feedback
 
-1. Bump `version` in `src-tauri/Cargo.toml` (it is the only place the version lives).
-2. Merge to `master`, then push a matching tag, for example `git tag v2.0.0 && git push origin v2.0.0`.
+Found a bug or have an idea? [Open an issue](https://github.com/Ar-mane/v-afk/issues).
 
-The release workflow fails if the tag and the version differ. It publishes the exe with its SHA256 checksum and VirusTotal links.
+Developers: see [DEVELOPMENT.md](DEVELOPMENT.md) to build V-AFK yourself.
 
-The logo source is [`src-tauri/icons/logo.svg`](src-tauri/icons/logo.svg). After changing it, regenerate the icons with `pnpm tauri icon` from a 1024 px PNG export, then touch `src-tauri/build.rs` before `pnpm build` so the new icon gets embedded in the exe.
-
-## Contributing
-
-Contributions are welcome: bug fixes, UX polish, and CI improvements.
+V-AFK is free and open source under the [MIT license](LICENSE).
