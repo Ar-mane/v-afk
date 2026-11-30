@@ -1,0 +1,17 @@
+# Template: the release workflow fills the {{...}} values and submits it to microsoft/winget-pkgs.
+PackageIdentifier: Armane.VAFK
+PackageVersion: {{VERSION}}
+InstallerType: nullsoft
+Scope: user
+InstallModes:
+  - interactive
+  - silent
+  - silentWithProgress
+UpgradeBehavior: install
+ProductCode: V-AFK
+Installers:
+  - Architecture: x64
+    InstallerUrl: {{INSTALLER_URL}}
+    InstallerSha256: {{INSTALLER_SHA256}}
+ManifestType: installer
+ManifestVersion: 1.6.0
