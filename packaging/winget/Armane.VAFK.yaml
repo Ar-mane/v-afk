@@ -1,0 +1,6 @@
+# Template: the release workflow fills the {{...}} values and submits it to microsoft/winget-pkgs.
+PackageIdentifier: Armane.VAFK
+PackageVersion: {{VERSION}}
+DefaultLocale: en-US
+ManifestType: version
+ManifestVersion: 1.6.0

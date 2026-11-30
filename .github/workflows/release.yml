@@ -3,21 +3,31 @@ name: Release
 on:
   push:
     tags:
-      # Version tags only (v2.0.0), not other tags such as v1-imgui.
+      # Version tags only (v2.0.0 or V2.0.0), not other tags such as v1-imgui.
       - "v[0-9]+.[0-9]+.[0-9]+"
+      - "V[0-9]+.[0-9]+.[0-9]+"
 
+  # Without a tag this only builds (files downloadable from the run). With the tag of an
+  # existing release, it builds that tag and attaches the files to the release.
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and publish, for example v2.0.0 (empty = build only)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
 
 env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  PUBLISH: ${{ startsWith(github.ref, 'refs/tags/') || inputs.tag != '' }}
   EXE_NAME: V-AFK.exe
-  ARTIFACT_NAME: V-AFK-windows-exe
+  SETUP_NAME: V-AFK-setup.exe
 
 jobs:
   build-windows:
-    name: Build Windows Executable
+    name: Build Windows release
     runs-on: windows-latest
 
     defaults:
@@ -27,6 +37,17 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      # The winget templates come from the workflow's own commit, so a manual rebuild of an
+      # older tag still finds them.
+      - name: Checkout packaging templates
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .release-tools
+          sparse-checkout: packaging
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
@@ -37,13 +58,16 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      - name: Check tag matches app version
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Read app version
+        id: version
         run: |
           $version = (Select-String -Path src-tauri/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
-          if ("v$version" -ne "${{ github.ref_name }}")
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+          # -ne is case-insensitive, so both v2.0.0 and V2.0.0 match version 2.0.0.
+          if ($env:PUBLISH -eq "true" -and "v$version" -ne $env:TAG)
           {
-            throw "Tag ${{ github.ref_name }} does not match version $version in src-tauri/Cargo.toml."
+            throw "Tag $env:TAG does not match version $version in src-tauri/Cargo.toml."
           }
 
       - name: Set up Rust
@@ -60,40 +84,42 @@ jobs:
       - name: Install Tauri CLI
         run: pnpm install --frozen-lockfile
 
-      - name: Build executable
-        run: pnpm build
+      # Builds the portable exe and the NSIS installer in one go.
+      - name: Build exe and installer
+        run: pnpm bundle
 
-      - name: Set build paths
-        id: paths
+      - name: Collect release files
         run: |
-          # Keep the release asset name used by earlier releases.
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item "src-tauri/target/release/v-afk.exe" "dist/$env:EXE_NAME"
 
-          "exe_path=dist/$env:EXE_NAME" >> $env:GITHUB_OUTPUT
+          $setup = Get-ChildItem "src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
+          if (-not $setup) { throw "NSIS installer not found." }
+          Copy-Item $setup.FullName "dist/$env:SETUP_NAME"
 
-      - name: Upload executable artifact
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.ARTIFACT_NAME }}
-          path: ${{ steps.paths.outputs.exe_path }}
+          name: V-AFK-windows
+          path: dist/*
           if-no-files-found: error
 
-      - name: Compute SHA256 checksum
+      - name: Compute SHA256 checksums
         id: hash
         run: |
-          $hash = (
-            Get-FileHash `
-              -Algorithm SHA256 `
-              "${{ steps.paths.outputs.exe_path }}"
-          ).Hash.ToLower()
+          $exe = (Get-FileHash -Algorithm SHA256 "dist/$env:EXE_NAME").Hash.ToLower()
+          $setup = (Get-FileHash -Algorithm SHA256 "dist/$env:SETUP_NAME").Hash.ToLower()
+          "exe=$exe" >> $env:GITHUB_OUTPUT
+          "setup=$setup" >> $env:GITHUB_OUTPUT
 
-          "sha256=$hash" >> $env:GITHUB_OUTPUT
-
-      - name: Submit executable to VirusTotal
+      - name: Submit files to VirusTotal
         id: virustotal
         env:
           VT_API_KEY: ${{ secrets.VT_API_KEY }}
+          EXE_SHA256: ${{ steps.hash.outputs.exe }}
+          SETUP_SHA256: ${{ steps.hash.outputs.setup }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:VT_API_KEY))
           {
@@ -101,67 +127,105 @@ jobs:
             exit 0
           }
 
-          $response = curl.exe `
-            --silent `
-            --show-error `
-            --request POST `
-            --url "https://www.virustotal.com/api/v3/files" `
-            --header "x-apikey: $env:VT_API_KEY" `
-            --form "file=@${{ steps.paths.outputs.exe_path }}"
-
-          $json = $response | ConvertFrom-Json
-
-          if (-not $json.data.id)
+          foreach ($file in @(
+            @{ Key = "exe"; Path = "dist/$env:EXE_NAME"; Sha = $env:EXE_SHA256 },
+            @{ Key = "setup"; Path = "dist/$env:SETUP_NAME"; Sha = $env:SETUP_SHA256 }
+          ))
           {
-            throw "VirusTotal upload failed: missing analysis id."
+            $response = curl.exe `
+              --silent `
+              --show-error `
+              --request POST `
+              --url "https://www.virustotal.com/api/v3/files" `
+              --header "x-apikey: $env:VT_API_KEY" `
+              --form "file=@$($file.Path)"
+
+            $json = $response | ConvertFrom-Json
+            if (-not $json.data.id)
+            {
+              throw "VirusTotal upload failed for $($file.Path): missing analysis id."
+            }
+
+            "$($file.Key)_url=https://www.virustotal.com/gui/file/$($file.Sha)/detection" >> $env:GITHUB_OUTPUT
           }
 
-          $analysisId = $json.data.id
-          $sha256 = "${{ steps.hash.outputs.sha256 }}"
-
           "skipped=false" >> $env:GITHUB_OUTPUT
-          "analysis_url=https://www.virustotal.com/gui/file-analysis/$analysisId" >> $env:GITHUB_OUTPUT
-          "file_url=https://www.virustotal.com/gui/file/$sha256/detection" >> $env:GITHUB_OUTPUT
 
       - name: Generate release notes
         env:
-          SHA256_VALUE: ${{ steps.hash.outputs.sha256 }}
+          EXE_SHA256: ${{ steps.hash.outputs.exe }}
+          SETUP_SHA256: ${{ steps.hash.outputs.setup }}
           VT_SKIPPED: ${{ steps.virustotal.outputs.skipped }}
-          VT_FILE_URL: ${{ steps.virustotal.outputs.file_url }}
-          VT_ANALYSIS_URL: ${{ steps.virustotal.outputs.analysis_url }}
+          VT_EXE_URL: ${{ steps.virustotal.outputs.exe_url }}
+          VT_SETUP_URL: ${{ steps.virustotal.outputs.setup_url }}
         run: |
           $content = @(
-            "## Download Verification"
+            "## Download"
             ""
-            "Heads-up: Windows might act dramatic and call this app untrusted."
-            "That is expected for now because this build is not code-signed yet."
-            "No stress, just run the checks below before launching."
+            "- **$env:SETUP_NAME**: installs V-AFK with a desktop and Start menu shortcut (no admin needed)."
+            "- **$env:EXE_NAME**: portable, just run it."
             ""
-            "- SHA256: $env:SHA256_VALUE"
+            "## Download verification"
+            ""
+            "Windows may warn that this app is untrusted: the builds are not code-signed yet."
+            "Check them before launching:"
+            ""
+            "- $env:SETUP_NAME SHA256: ``$env:SETUP_SHA256``"
+            "- $env:EXE_NAME SHA256: ``$env:EXE_SHA256``"
           )
 
           if ($env:VT_SKIPPED -eq "false")
           {
-            $content += "- VirusTotal File Report (the scanner squad verdict): $env:VT_FILE_URL"
-            $content += "- VirusTotal Analysis Job (fresh scan run): $env:VT_ANALYSIS_URL"
-          }
-          else
-          {
-            $content += "- VirusTotal upload skipped (no VT_API_KEY configured yet)"
+            $content += "- VirusTotal: [installer]($env:VT_SETUP_URL), [portable exe]($env:VT_EXE_URL)"
           }
 
-          Set-Content `
-            -Path release_body.md `
-            -Value ($content -join "`n") `
-            -Encoding utf8
+          Set-Content -Path release_body.md -Value ($content -join "`n") -Encoding utf8
 
-      # Manual runs only build the exe (downloadable from the run); releases come from tags.
-      - name: Create GitHub release
-        if: startsWith(github.ref, 'refs/tags/')
+      # Creates the release, or adds the files to it when it already exists (made on GitHub).
+      - name: Publish GitHub release
+        if: env.PUBLISH == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: Release ${{ github.ref_name }}
-          files: ${{ steps.paths.outputs.exe_path }}
+          tag_name: ${{ env.TAG }}
+          files: |
+            dist/${{ env.EXE_NAME }}
+            dist/${{ env.SETUP_NAME }}
           body_path: release_body.md
           generate_release_notes: true
+
+      # Opens a pull request on microsoft/winget-pkgs for this version. Needs a WINGET_TOKEN
+      # secret: a classic personal access token with the public_repo scope.
+      - name: Submit to winget
+        if: env.PUBLISH == 'true'
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          SETUP_SHA256: ${{ steps.hash.outputs.setup }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINGET_TOKEN))
+          {
+            Write-Output "Skipped: no WINGET_TOKEN secret configured."
+            exit 0
+          }
+
+          $repo = "https://github.com/${{ github.repository }}"
+          $values = @{
+            "{{VERSION}}" = $env:VERSION
+            "{{INSTALLER_URL}}" = "$repo/releases/download/$env:TAG/$env:SETUP_NAME"
+            "{{INSTALLER_SHA256}}" = $env:SETUP_SHA256.ToUpper()
+            "{{RELEASE_NOTES_URL}}" = "$repo/releases/tag/$env:TAG"
+          }
+
+          $out = "winget-manifests/$env:VERSION"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $templates = Get-ChildItem .release-tools/packaging/winget/*.yaml
+          if (-not $templates) { throw "winget manifest templates not found." }
+          foreach ($template in $templates)
+          {
+            $text = (Get-Content $template.FullName | Where-Object { $_ -notmatch '^# Template' }) -join "`n"
+            foreach ($key in $values.Keys) { $text = $text.Replace($key, $values[$key]) }
+            Set-Content -Path "$out/$($template.Name)" -Value $text -Encoding utf8NoBOM
+          }
+
+          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          ./wingetcreate.exe submit --token $env:WINGET_TOKEN $out

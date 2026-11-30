@@ -1,0 +1,24 @@
+# Template: the release workflow fills the {{...}} values and submits it to microsoft/winget-pkgs.
+PackageIdentifier: Armane.VAFK
+PackageVersion: {{VERSION}}
+PackageLocale: en-US
+Publisher: Ar-mane
+PublisherUrl: https://github.com/Ar-mane
+PublisherSupportUrl: https://github.com/Ar-mane/v-afk/issues
+PackageName: V-AFK
+PackageUrl: https://github.com/Ar-mane/v-afk
+License: MIT
+LicenseUrl: https://github.com/Ar-mane/v-afk/blob/master/LICENSE
+Copyright: Copyright (c) 2026 Ar-mane
+ShortDescription: Keeps your game session from going AFK
+Description: V-AFK plays short movement patterns (W, A, S, D and jump) that you define, so idle game sessions are not kicked for inactivity.
+Moniker: v-afk
+Tags:
+  - afk
+  - anti-afk
+  - gaming
+  - idle
+  - keyboard
+ReleaseNotesUrl: {{RELEASE_NOTES_URL}}
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0
