@@ -70,6 +70,8 @@ For example, `AAAAWW  DDDD..S` moves left, forward, jumps twice, moves right, wa
 
 That's expected: V-AFK isn't code-signed yet, so SmartScreen doesn't recognize it. Click **More info**, then **Run anyway**. Each release lists VirusTotal scan results if you want to double-check.
 
+How releases get signed is described in the [code signing policy](CODE_SIGNING_POLICY.md).
+
 ## Feedback
 
 Found a bug or have an idea? [Open an issue](https://github.com/Ar-mane/v-afk/issues).

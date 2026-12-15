@@ -22,6 +22,8 @@ permissions:
 env:
   TAG: ${{ inputs.tag || github.ref_name }}
   PUBLISH: ${{ startsWith(github.ref, 'refs/tags/') || inputs.tag != '' }}
+  # Releases are signed once the SIGNPATH_API_TOKEN secret and SIGNPATH_ORGANIZATION_ID variable exist.
+  SIGN: ${{ (startsWith(github.ref, 'refs/tags/') || inputs.tag != '') && secrets.SIGNPATH_API_TOKEN != '' && vars.SIGNPATH_ORGANIZATION_ID != '' }}
   EXE_NAME: V-AFK.exe
   SETUP_NAME: V-AFK-setup.exe
 
@@ -84,20 +86,105 @@ jobs:
       - name: Install Tauri CLI
         run: pnpm install --frozen-lockfile
 
-      # Builds the portable exe and the NSIS installer in one go.
-      - name: Build exe and installer
-        run: pnpm bundle
+      # The exe is built and signed first, so the installer packs the signed exe. Signing is
+      # skipped until SignPath is set up (see DEVELOPMENT.md); each request is approved by hand.
+      # `tauri bundle` writes the bundle type into the exe it packs (VAR_UNK -> VAR_NSS), which
+      # would break a signature made before it. Writing it here first leaves nothing to change,
+      # so the installer packs the signed exe byte for byte.
+      - name: Build exe
+        run: |
+          pnpm build
+          $exe = "src-tauri/target/release/v-afk.exe"
+          $bytes = [IO.File]::ReadAllBytes($exe)
+          $text = [Text.Encoding]::ASCII.GetString($bytes)
+          $marker = "__TAURI_BUNDLE_TYPE_VAR_UNK"
+          if ([regex]::Matches($text, $marker).Count -ne 1) { throw "Bundle type marker not found exactly once." }
+          $patch = [Text.Encoding]::ASCII.GetBytes("__TAURI_BUNDLE_TYPE_VAR_NSS")
+          [Array]::Copy($patch, 0, $bytes, $text.IndexOf($marker), $patch.Length)
+          [IO.File]::WriteAllBytes($exe, $bytes)
+
+      - name: Upload exe for signing
+        id: unsigned-exe
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-exe
+          path: src-tauri/target/release/v-afk.exe
+          if-no-files-found: error
+
+      - name: Sign exe
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: v-afk
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: exe
+          github-artifact-id: ${{ steps.unsigned-exe.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.version.outputs.version }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed/exe
+
+      - name: Use signed exe
+        if: env.SIGN == 'true'
+        run: Copy-Item signed/exe/v-afk.exe src-tauri/target/release/v-afk.exe -Force
+
+      # Packs the (signed) exe into the NSIS installer without rebuilding it.
+      - name: Build installer
+        run: |
+          pnpm tauri bundle
+          New-Item -ItemType Directory -Force unsigned-installer | Out-Null
+          $setup = Get-ChildItem "src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
+          if (-not $setup) { throw "NSIS installer not found." }
+          Copy-Item $setup.FullName "unsigned-installer/$env:SETUP_NAME"
+
+      - name: Upload installer for signing
+        id: unsigned-installer
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-installer
+          path: unsigned-installer/${{ env.SETUP_NAME }}
+          if-no-files-found: error
+
+      - name: Sign installer
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: v-afk
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.version.outputs.version }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed/installer
 
       - name: Collect release files
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item "src-tauri/target/release/v-afk.exe" "dist/$env:EXE_NAME"
 
-          $setup = Get-ChildItem "src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
-          if (-not $setup) { throw "NSIS installer not found." }
-          Copy-Item $setup.FullName "dist/$env:SETUP_NAME"
+          $setupDir = if ($env:SIGN -eq "true") { "signed/installer" } else { "unsigned-installer" }
+          Copy-Item "$setupDir/$env:SETUP_NAME" "dist/$env:SETUP_NAME"
 
           Get-ChildItem dist | Format-Table Name, Length
+
+          if ($env:SIGN -eq "true")
+          {
+            foreach ($file in Get-ChildItem dist/*.exe)
+            {
+              $signature = Get-AuthenticodeSignature $file.FullName
+              if ($signature.Status -ne "Valid") { throw "$($file.Name) is not signed: $($signature.StatusMessage)" }
+              Write-Output "$($file.Name) signed by $($signature.SignerCertificate.Subject)"
+            }
+          }
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
@@ -167,8 +254,18 @@ jobs:
             ""
             "## Download verification"
             ""
-            "Windows may warn that this app is untrusted: the builds are not code-signed yet."
-            "Check them before launching:"
+          )
+
+          if ($env:SIGN -eq "true")
+          {
+            $content += "Both files are code-signed. Windows may still warn about a new release until it has been downloaded enough times."
+          }
+          else
+          {
+            $content += "Windows may warn that this app is untrusted: the builds are not code-signed yet."
+          }
+
+          $content += @(
             ""
             "- $env:SETUP_NAME SHA256: ``$env:SETUP_SHA256``"
             "- $env:EXE_NAME SHA256: ``$env:EXE_SHA256``"
@@ -177,6 +274,16 @@ jobs:
           if ($env:VT_SKIPPED -eq "false")
           {
             $content += "- VirusTotal: [installer]($env:VT_SETUP_URL), [portable exe]($env:VT_EXE_URL)"
+          }
+
+          if ($env:SIGN -eq "true")
+          {
+            $content += @(
+              ""
+              "## Code signing policy"
+              ""
+              "Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). See the [code signing policy](https://github.com/${{ github.repository }}/blob/master/CODE_SIGNING_POLICY.md)."
+            )
           }
 
           Set-Content -Path release_body.md -Value ($content -join "`n") -Encoding utf8
